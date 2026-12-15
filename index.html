@@ -1,261 +1,214 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Цветочный сад</title>
-  <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
-
-    body {
-      overflow: hidden;
-      background: radial-gradient(circle at bottom, #1a2a1d 0%, #0d130f 100%);
-      height: 100vh;
-      width: 100vw;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      user-select: none;
-    }
-
-    canvas {
-      display: block;
-      cursor: pointer;
-    }
-
-    .hint {
-      position: absolute;
-      top: 24px;
-      left: 50%;
-      transform: translateX(-50%);
-      color: rgba(255, 255, 255, 0.75);
-      background: rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(8px);
-      padding: 10px 22px;
-      border-radius: 30px;
-      font-size: 15px;
-      letter-spacing: 0.3px;
-      pointer-events: none;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      transition: opacity 0.6s ease;
-    }
-  </style>
+<meta charset="UTF-8">
+<title>ASCII Hands — Spark Morph</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #050507;
+    color: #fff;
+    font-family: 'Courier New', monospace;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    gap: 16px;
+  }
+  .frame {
+    position: relative;
+    width: 1000px;
+    height: 300px;
+    background: #07070a;
+    border: 1px solid #22222c;
+    box-shadow: 0 0 40px rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+  .frame::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.03) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    pointer-events: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  button {
+    background: #121218;
+    color: #e6e6f0;
+    border: 1px solid #3c3c4e;
+    padding: 8px 18px;
+    font-family: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+  button:hover {
+    background: #e6e6f0;
+    color: #07070a;
+  }
+</style>
 </head>
 <body>
-  <div class="hint" id="hint">Кликни в любое место, чтобы посадить цветок</div>
-  <canvas id="garden"></canvas>
 
-  <script>
-    const canvas = document.getElementById('garden');
-    const ctx = canvas.getContext('2d');
-    const hint = document.getElementById('hint');
+<div class="frame">
+  <canvas id="c" width="1000" height="300"></canvas>
+</div>
+<button onclick="restart()">↻ Перезапустить</button>
 
-    let width, height;
-    const flowers = [];
-    const fallingPetals = [];
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = canvas.width;
+const H = canvas.height;
 
-    const palettes = [
-      { petal: '#ff6b8b', inner: '#ff9eb5', center: '#ffd166' },
-      { petal: '#a29bfe', inner: '#d6d2ff', center: '#ffeaa7' },
-      { petal: '#ff9f43', inner: '#ffc085', center: '#5f27cd' },
-      { petal: '#54a0ff', inner: '#9bc7ff', center: '#feca57' },
-      { petal: '#ff5252', inner: '#ff8a8a', center: '#ffda79' },
-      { petal: '#f368e0', inner: '#faa7ef', center: '#feca57' }
-    ];
+const CHARS = ['#', '*', '+', ':', '.', '/', '\\', '=', '0', '1', 'x', '~'];
+let handParticles = [];
+let sparks = [];
+let startTime = performance.now();
 
-    function resize() {
-      width = canvas.width = window.innerWidth;
-      height = canvas.height = window.innerHeight;
-    }
-    window.addEventListener('resize', resize);
-    resize();
+function sampleHandPoints() {
+  const off = document.createElement('canvas');
+  off.width = W;
+  off.height = H;
+  const octx = off.getContext('2d');
+  octx.fillStyle = '#fff';
 
-    class Flower {
-      constructor(x, targetY) {
-        this.x = x;
-        this.startY = height;
-        this.targetY = targetY;
-        this.currentY = height;
-        this.stemProgress = 0;
-        this.bloomProgress = 0;
-        this.petalCount = Math.floor(Math.random() * 4) + 5; // 5–8 лепестков
-        this.maxRadius = Math.random() * 20 + 22;
-        this.palette = palettes[Math.floor(Math.random() * palettes.length)];
-        this.swayOffset = Math.random() * Math.PI * 2;
-        this.swaySpeed = 0.02 + Math.random() * 0.015;
-        this.curve = (Math.random() - 0.5) * 60;
-      }
+  // Левая рука (тянется вправо к центру)
+  octx.beginPath();
+  octx.moveTo(40, 110);
+  octx.lineTo(270, 128);
+  octx.lineTo(445, 144); // указательный палец
+  octx.lineTo(445, 153);
+  octx.lineTo(310, 148);
+  octx.lineTo(420, 166); // средний
+  octx.lineTo(418, 174);
+  octx.lineTo(295, 162);
+  octx.lineTo(395, 184); // безымянный
+  octx.lineTo(390, 192);
+  octx.lineTo(275, 178);
+  octx.lineTo(355, 198); // мизинец
+  octx.lineTo(350, 206);
+  octx.lineTo(235, 196);
+  octx.lineTo(40, 215);
+  octx.closePath();
+  octx.fill();
 
-      update() {
-        if (this.stemProgress < 1) {
-          this.stemProgress = Math.min(1, this.stemProgress + 0.025);
-        } else if (this.bloomProgress < 1) {
-          this.bloomProgress = Math.min(1, this.bloomProgress + 0.035);
-        }
-        this.swayOffset += this.swaySpeed;
-      }
+  // Правая рука (тянется влево к центру)
+  octx.beginPath();
+  octx.moveTo(960, 115);
+  octx.lineTo(730, 132);
+  octx.lineTo(555, 148); // указательный палец
+  octx.lineTo(555, 157);
+  octx.lineTo(690, 152);
+  octx.lineTo(580, 170); // средний
+  octx.lineTo(582, 178);
+  octx.lineTo(705, 166);
+  octx.lineTo(605, 188); // безымянный
+  octx.lineTo(610, 196);
+  octx.lineTo(725, 182);
+  octx.lineTo(645, 202); // мизинец
+  octx.lineTo(650, 210);
+  octx.lineTo(765, 200);
+  octx.lineTo(960, 220);
+  octx.closePath();
+  octx.fill();
 
-      draw() {
-        const sway = Math.sin(this.swayOffset) * 8 * this.stemProgress;
-        const topX = this.x + sway;
-        const topY = this.startY - (this.startY - this.targetY) * this.stemProgress;
-
-        // Стебель
-        ctx.beginPath();
-        ctx.moveTo(this.x, this.startY);
-        ctx.quadraticCurveTo(
-          this.x + this.curve * this.stemProgress,
-          (this.startY + topY) / 2,
-          topX,
-          topY
-        );
-        ctx.strokeStyle = '#388e3c';
-        ctx.lineWidth = 3;
-        ctx.lineCap = 'round';
-        ctx.stroke();
-
-        // Листья на стебле
-        if (this.stemProgress > 0.4) {
-          const leafScale = Math.min(1, (this.stemProgress - 0.4) * 2);
-          const midX = this.x + (this.curve * 0.5) + sway * 0.5;
-          const midY = (this.startY + topY) / 2;
-          this.drawLeaf(midX, midY, -0.6, leafScale);
-          this.drawLeaf(midX, midY + 15, 0.6, leafScale);
-        }
-
-        // Бутон и лепестки
-        if (this.bloomProgress > 0) {
-          ctx.save();
-          ctx.translate(topX, topY);
-          const scale = this.easeOutBack(this.bloomProgress);
-          ctx.scale(scale, scale);
-
-          for (let i = 0; i < this.petalCount; i++) {
-            const angle = (Math.PI * 2 / this.petalCount) * i + Math.sin(this.swayOffset) * 0.05;
-            ctx.save();
-            ctx.rotate(angle);
-
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.bezierCurveTo(
-              -this.maxRadius * 0.5, -this.maxRadius * 0.8,
-              -this.maxRadius * 0.4, -this.maxRadius * 1.4,
-              0, -this.maxRadius * 1.4
-            );
-            ctx.bezierCurveTo(
-              this.maxRadius * 0.4, -this.maxRadius * 1.4,
-              this.maxRadius * 0.5, -this.maxRadius * 0.8,
-              0, 0
-            );
-            ctx.fillStyle = this.palette.petal;
-            ctx.fill();
-
-            ctx.restore();
-          }
-
-          // Сердцевина
-          ctx.beginPath();
-          ctx.arc(0, 0, this.maxRadius * 0.3, 0, Math.PI * 2);
-          ctx.fillStyle = this.palette.center;
-          ctx.fill();
-
-          ctx.restore();
-        }
-      }
-
-      drawLeaf(x, y, angle, scale) {
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(angle);
-        ctx.scale(scale, scale);
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(15, -10, 30, 0);
-        ctx.quadraticCurveTo(15, 10, 0, 0);
-        ctx.fillStyle = '#4caf50';
-        ctx.fill();
-        ctx.restore();
-      }
-
-      easeOutBack(x) {
-        const c1 = 1.70158;
-        const c3 = c1 + 1;
-        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  const data = octx.getImageData(0, 0, W, H).data;
+  const pts = [];
+  for (let y = 95; y < 235; y += 5) {
+    for (let x = 40; x < 960; x += 6) {
+      const idx = (y * W + x) * 4;
+      if (data[idx + 3] > 128) {
+        pts.push({ baseX: x, baseY: y });
       }
     }
+  }
+  return pts;
+}
 
-    class FallingPetal {
-      constructor() {
-        this.reset(true);
-      }
+function init() {
+  const basePts = sampleHandPoints();
+  handParticles = basePts.map((p, i) => ({
+    baseX: p.baseX,
+    baseY: p.baseY,
+    x: p.baseX + (Math.random() - 0.5) * 180,
+    y: p.baseY + (Math.random() - 0.5) * 120,
+    char: CHARS[i % CHARS.length],
+    phase: Math.random() * Math.PI * 2,
+    isLeft: p.baseX < W / 2
+  }));
 
-      reset(initial = false) {
-        this.x = Math.random() * width;
-        this.y = initial ? Math.random() * height : -20;
-        this.size = Math.random() * 6 + 4;
-        this.speedY = Math.random() * 1 + 0.5;
-        this.speedX = (Math.random() - 0.5) * 1.2;
-        this.rotation = Math.random() * Math.PI * 2;
-        this.rotSpeed = (Math.random() - 0.5) * 0.04;
-        this.color = palettes[Math.floor(Math.random() * palettes.length)].inner;
-      }
+  sparks = Array.from({ length: 160 }, () => ({
+    angle: Math.random() * Math.PI * 2,
+    radius: 10 + Math.random() * 85,
+    speed: (0.8 + Math.random() * 2.2) * (Math.random() < 0.5 ? 1 : -1),
+    char: CHARS[Math.floor(Math.random() * CHARS.length)],
+    size: 8 + Math.floor(Math.random() * 5),
+    alpha: 0.35 + Math.random() * 0.65
+  }));
+}
 
-      update() {
-        this.y += this.speedY;
-        this.x += this.speedX + Math.sin(this.y * 0.02) * 0.5;
-        this.rotation += this.rotSpeed;
-        if (this.y > height + 20) this.reset();
-      }
+function restart() {
+  startTime = performance.now();
+  init();
+}
 
-      draw() {
-        ctx.save();
-        ctx.translate(this.x, this.y);
-        ctx.rotate(this.rotation);
-        ctx.beginPath();
-        ctx.ellipse(0, 0, this.size, this.size * 0.55, 0, 0, Math.PI * 2);
-        ctx.fillStyle = this.color;
-        ctx.globalAlpha = 0.65;
-        ctx.fill();
-        ctx.restore();
-      }
+function animate(now) {
+  const t = (now - startTime) / 1000;
+  ctx.fillStyle = 'rgba(7, 7, 10, 0.35)';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Руки собираются и плавно покачиваются
+  const converge = Math.min(1, t / 1.4);
+  const reachOffset = Math.sin(t * 2.2) * 10;
+
+  ctx.font = 'bold 9px "Courier New", monospace';
+  for (let i = 0; i < handParticles.length; i++) {
+    const p = handParticles[i];
+    const shiftX = p.isLeft ? reachOffset : -reachOffset;
+    const targetX = p.baseX + shiftX + Math.sin(t * 4 + p.phase) * 1.2;
+    const targetY = p.baseY + Math.cos(t * 3.5 + p.phase) * 1.2;
+
+    p.x += (targetX - p.x) * (0.06 + converge * 0.08);
+    p.y += (targetY - p.y) * (0.06 + converge * 0.08);
+
+    if (Math.random() < 0.015) {
+      p.char = CHARS[Math.floor(Math.random() * CHARS.length)];
     }
 
-    for (let i = 0; i < 25; i++) {
-      fallingPetals.push(new FallingPetal());
-    }
+    ctx.fillStyle = 'rgba(235, 238, 255, 0.9)';
+    ctx.fillText(p.char, p.x, p.y);
+  }
 
-    // Стартовая клумба
-    setTimeout(() => {
-      flowers.push(new Flower(width * 0.35, height * 0.6));
-      flowers.push(new Flower(width * 0.5, height * 0.52));
-      flowers.push(new Flower(width * 0.65, height * 0.62));
-    }, 300);
+  // Искры и символы, кружащиеся между пальцами
+  const centerX = W / 2;
+  const centerY = 165;
+  for (const s of sparks) {
+    s.angle += s.speed * 0.025;
+    const pulseR = s.radius + Math.sin(t * 3 + s.angle) * 10;
+    const sx = centerX + Math.cos(s.angle) * pulseR * 1.25;
+    const sy = centerY + Math.sin(s.angle) * pulseR * 0.55;
 
-    canvas.addEventListener('pointerdown', (e) => {
-      hint.style.opacity = '0';
-      const y = Math.min(e.clientY, height - 60);
-      flowers.push(new Flower(e.clientX, y));
-    });
+    ctx.font = `bold ${s.size}px "Courier New", monospace`;
+    ctx.fillStyle = `rgba(220, 228, 255, ${s.alpha * (0.6 + 0.4 * Math.sin(t * 5 + s.angle))})`;
+    ctx.fillText(s.char, sx, sy);
+  }
 
-    function animate() {
-      ctx.clearRect(0, 0, width, height);
+  requestAnimationFrame(animate);
+}
 
-      fallingPetals.forEach(p => {
-        p.update();
-        p.draw();
-      });
-
-      flowers.forEach(f => {
-        f.update();
-        f.draw();
-      });
-
-      requestAnimationFrame(animate);
-    }
-
-    animate();
-  </script>
+init();
+requestAnimationFrame(animate);
+</script>
 </body>
 </html>
