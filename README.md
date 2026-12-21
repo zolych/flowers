@@ -4,19 +4,21 @@ Braille Art Converter & Terminal Video Player.
 
 Конвертирует изображения и видео в Unicode Braille-арт (⠀–⣿):
   • Проигрывает видео прямо в терминале с автоподстройкой под размер окна
-  • Экспортирует картинку или кадр из видео в .txt, .md (для GitHub README) или .svg
+  • Экспортирует картинку или кадр из видео в:
+      - .svg — реалистичный светящийся векторный Braille-арт (не зависит от шрифтов ОС!)
+      - .md  — готовый блок кода для GitHub README
+      - .txt — чистый Unicode Braille текст
 """
 
 from __future__ import annotations
 
 import argparse
-import html
 import os
 import shutil
 import sys
 import time
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Sequence
 
 BRAILLE_BITS = (
     (0, 0, 0x01),
@@ -37,7 +39,7 @@ def pick_size(
     src_h: int,
     width: int | None,
     term_size: os.terminal_size,
-    char_aspect: float = 0.5,
+    char_aspect: float = 0.46,
 ) -> tuple[int, int]:
     """Подбирает (cols, rows) в символах терминала с сохранением пропорций."""
     if width is not None:
@@ -82,11 +84,11 @@ def gray_grid_to_braille(
     gray: Sequence[Sequence[float]],
     cols: int,
     rows: int,
-    threshold: int = 128,
+    threshold: int = 100,
     invert: bool = False,
     dither: bool = False,
 ) -> list[str]:
-    """Преобразует матрицу яркости размером (rows*4) x (cols*2) в строки Брайля."""
+    """Преобразует матрицу яркости (rows*4) x (cols*2) в строки Unicode Брайля."""
     if dither:
         bits_grid = _floyd_steinberg([list(r) for r in gray], threshold)
         if invert:
@@ -112,13 +114,104 @@ def gray_grid_to_braille(
     return lines
 
 
-def image_to_braille(
-    path: Path,
-    width: int | None,
-    threshold: int,
-    invert: bool,
-    dither: bool,
-) -> list[str]:
+def render_realistic_svg(
+    gray: Sequence[Sequence[float]],
+    cols: int,
+    rows: int,
+    threshold: int = 80,
+    invert: bool = False,
+) -> str:
+    """Генерирует векторный SVG с точными пропорциями Windows Terminal и свечением."""
+    cell_w, cell_h = 7.2, 15.4
+    pad_x, pad_y = 22.0, 20.0
+    vb_w = int(round(pad_x * 2 + cols * cell_w))
+    vb_h = int(round(pad_y * 2 + rows * cell_h))
+    disp_w = min(780, vb_w)
+    disp_h = int(round(disp_w * (vb_h / vb_w)))
+
+    dot_w, dot_h = 2.45, 2.55
+    dx_pos = (0.85, 3.90)
+    dy_pos = (1.60, 4.65, 7.70, 10.75)
+
+    tiers: dict[int, list[str]] = {0: [], 1: [], 2: [], 3: []}
+    for r in range(rows):
+        y0 = r * 4
+        for c in range(cols):
+            x0 = c * 2
+            for dx, dy, _ in BRAILLE_BITS:
+                px = float(gray[y0 + dy][x0 + dx])
+                if invert:
+                    px = 255.0 - px
+                if px < threshold:
+                    continue
+                b = min(1.0, max(0.35, (px - threshold * 0.75) / max(1.0, 240.0 - threshold * 0.75)))
+                t = 0 if b < 0.55 else (1 if b < 0.75 else (2 if b < 0.90 else 3))
+                x = pad_x + c * cell_w + dx_pos[dx]
+                y = pad_y + r * cell_h + dy_pos[dy]
+                tiers[t].append(f"M{x:.1f},{y:.1f}h{dot_w:.2f}v{dot_h:.2f}h-{dot_w:.2f}z")
+
+    tier_styles = [
+        ("#7b8494", "0.70"),
+        ("#b6c0cf", "0.86"),
+        ("#e1e7f0", "0.95"),
+        ("#ffffff", "1.00"),
+    ]
+    path_elems: list[str] = []
+    glow_elems: list[str] = []
+    for t in range(4):
+        if not tiers[t]:
+            continue
+        d = "".join(tiers[t])
+        color, op = tier_styles[t]
+        path_elems.append(f'    <path d="{d}" fill="{color}" fill-opacity="{op}"/>')
+        if t >= 2:
+            glow_elems.append(f'    <path d="{d}" fill="#dce9ff" fill-opacity="0.32"/>')
+
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {vb_w} {vb_h}" '
+        f'width="{disp_w}" height="{disp_h}">\n'
+        "  <defs>\n"
+        '    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">\n'
+        '      <stop offset="0%" stop-color="#0b0c10"/>\n'
+        '      <stop offset="50%" stop-color="#111319"/>\n'
+        '      <stop offset="100%" stop-color="#090a0e"/>\n'
+        "    </linearGradient>\n"
+        '    <filter id="glow" x="-5%" y="-5%" width="110%" height="110%">\n'
+        '      <feGaussianBlur stdDeviation="2.2"/>\n'
+        "    </filter>\n"
+        "  </defs>\n"
+        '  <rect width="100%" height="100%" rx="10" fill="url(#bg)" stroke="#242933" stroke-width="1"/>\n'
+        '  <g filter="url(#glow)">\n'
+        + "\n".join(glow_elems)
+        + "\n  </g>\n"
+        '  <g shape-rendering="geometricPrecision">\n'
+        + "\n".join(path_elems)
+        + "\n  </g>\n"
+        "</svg>\n"
+    )
+
+
+def save_output(
+    gray: Sequence[Sequence[float]],
+    cols: int,
+    rows: int,
+    args: argparse.Namespace,
+    out_path: Path,
+) -> None:
+    ext = out_path.suffix.lower()
+    if ext == ".svg":
+        content = render_realistic_svg(gray, cols, rows, args.threshold, args.invert)
+    else:
+        lines = gray_grid_to_braille(gray, cols, rows, args.threshold, args.invert, args.dither)
+        if ext == ".md":
+            content = "```text\n" + "\n".join(lines) + "\n```\n"
+        else:
+            content = "\n".join(lines) + "\n"
+    out_path.write_text(content, encoding="utf-8")
+    print(f"Сохранено: {out_path}")
+
+
+def process_image(args: argparse.Namespace, path: Path) -> None:
     try:
         from PIL import Image
     except ImportError as exc:
@@ -126,70 +219,24 @@ def image_to_braille(
 
     img = Image.open(path).convert("L")
     term = shutil.get_terminal_size((128, 40))
-    cols, rows = pick_size(img.width, img.height, width or 90, term)
+    cols, rows = pick_size(img.width, img.height, args.width or 127, term)
     resized = img.resize((cols * 2, rows * 4), Image.Resampling.LANCZOS)
     pixels = list(resized.getdata())
     w2 = cols * 2
     gray = [pixels[y * w2 : (y + 1) * w2] for y in range(rows * 4)]
-    return gray_grid_to_braille(gray, cols, rows, threshold, invert, dither)
 
-
-def frame_bgr_to_braille(
-    frame,
-    cols: int,
-    rows: int,
-    threshold: int,
-    invert: bool,
-    dither: bool,
-) -> list[str]:
-    import cv2
-
-    gray_img = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    resized = cv2.resize(gray_img, (cols * 2, rows * 4), interpolation=cv2.INTER_AREA)
-    return gray_grid_to_braille(resized.tolist(), cols, rows, threshold, invert, dither)
-
-
-def save_output(lines: Iterable[str], out_path: Path) -> None:
-    lines = list(lines)
-    ext = out_path.suffix.lower()
-
-    if ext == ".md":
-        content = "```text\n" + "\n".join(lines) + "\n```\n"
-    elif ext == ".svg":
-        font_size = 13
-        line_height = 15.5
-        pad_x, pad_y = 24, 26
-        cols = max((len(line) for line in lines), default=1)
-        svg_w = int(pad_x * 2 + cols * font_size * 0.62)
-        svg_h = int(pad_y * 2 + len(lines) * line_height)
-        body = "\n".join(
-            f'    <text x="{pad_x}" y="{pad_y + (i + 1) * line_height - 3:.1f}" '
-            f'xml:space="preserve">{html.escape(line)}</text>'
-            for i, line in enumerate(lines)
-        )
-        content = (
-            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {svg_w} {svg_h}" '
-            f'width="{svg_w}" height="{svg_h}">\n'
-            '  <rect width="100%" height="100%" rx="10" fill="#0d1117" '
-            'stroke="#30363d" stroke-width="1"/>\n'
-            '  <g fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, '
-            f'Monaco, Consolas, monospace" font-size="{font_size}">\n'
-            f"{body}\n"
-            "  </g>\n"
-            "</svg>\n"
-        )
+    if args.out:
+        save_output(gray, cols, rows, args, Path(args.out))
     else:
-        content = "\n".join(lines) + "\n"
-
-    out_path.write_text(content, encoding="utf-8")
-    print(f"Сохранено: {out_path}")
+        lines = gray_grid_to_braille(gray, cols, rows, args.threshold, args.invert, args.dither)
+        print("\n".join(lines))
 
 
 def play_video(args: argparse.Namespace, path: Path) -> None:
     try:
         import cv2
     except ImportError as exc:
-        raise SystemExit("Для работы с видео установите OpenCV: pip install opencv-python") from exc
+        raise SystemExit("Для видео установите OpenCV: pip install opencv-python") from exc
 
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
@@ -200,20 +247,24 @@ def play_video(args: argparse.Namespace, path: Path) -> None:
     fps = args.fps or cap.get(cv2.CAP_PROP_FPS) or 24.0
     frame_delay = 1.0 / max(1.0, fps)
 
+    def frame_to_gray(frame, c: int, r: int) -> list[list[int]]:
+        g = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        return cv2.resize(g, (c * 2, r * 4), interpolation=cv2.INTER_AREA).tolist()
+
     if args.frame is not None or args.out is not None:
-        target_frame = args.frame or 0
-        cap.set(cv2.CAP_PROP_POS_FRAMES, target_frame)
+        target = args.frame or 0
+        cap.set(cv2.CAP_PROP_POS_FRAMES, target)
         ok, frame = cap.read()
         cap.release()
         if not ok:
-            raise SystemExit(f"Не удалось прочитать кадр #{target_frame} из {path}")
+            raise SystemExit(f"Не удалось прочитать кадр #{target} из {path}")
         term = shutil.get_terminal_size((128, 40))
-        cols, rows = pick_size(src_w, src_h, args.width or 90, term)
-        lines = frame_bgr_to_braille(frame, cols, rows, args.threshold, args.invert, args.dither)
+        cols, rows = pick_size(src_w, src_h, args.width or 127, term)
+        gray = frame_to_gray(frame, cols, rows)
         if args.out:
-            save_output(lines, Path(args.out))
+            save_output(gray, cols, rows, args, Path(args.out))
         else:
-            print("\n".join(lines))
+            print("\n".join(gray_grid_to_braille(gray, cols, rows, args.threshold, args.invert, args.dither)))
         return
 
     term = shutil.get_terminal_size((128, 40))
@@ -242,10 +293,10 @@ def play_video(args: argparse.Namespace, path: Path) -> None:
                     prev = ""
                     sys.stdout.write("\x1b[2J")
 
-            lines = frame_bgr_to_braille(
-                frame, cols, rows, args.threshold, args.invert, args.dither
+            gray = frame_to_gray(frame, cols, rows)
+            rendered = "\n".join(
+                gray_grid_to_braille(gray, cols, rows, args.threshold, args.invert, args.dither)
             )
-            rendered = "\n".join(lines)
             if rendered != prev:
                 sys.stdout.write("\x1b[H" + rendered)
                 sys.stdout.flush()
@@ -264,17 +315,17 @@ def play_video(args: argparse.Namespace, path: Path) -> None:
 
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        description="Конвертер изображений и видео в Braille-арт для терминала и GitHub."
+        description="Конвертер изображений и видео в реалистичный Braille-арт для терминала и GitHub."
     )
     p.add_argument("input", help="Путь к изображению (.png/.jpg) или видео (.mp4/.gif)")
-    p.add_argument("-w", "--width", type=int, default=None, help="Ширина в символах (для GitHub лучше 80–95)")
-    p.add_argument("-t", "--threshold", type=int, default=128, help="Порог яркости 0..255 (по умолчанию 128)")
+    p.add_argument("-w", "--width", type=int, default=None, help="Ширина в символах (по умолчанию 127)")
+    p.add_argument("-t", "--threshold", type=int, default=80, help="Порог яркости 0..255 (по умолчанию 80)")
     p.add_argument("--invert", action="store_true", help="Инвертировать цвета")
-    p.add_argument("--dither", action="store_true", help="Включить дизеринг (Floyd–Steinberg)")
+    p.add_argument("--dither", action="store_true", help="Дизеринг (Floyd–Steinberg) для .txt/.md")
     p.add_argument("--fps", type=float, default=None, help="Переопределить FPS для видео")
     p.add_argument("--loop", action="store_true", help="Зациклить воспроизведение видео")
-    p.add_argument("--frame", type=int, default=None, help="Взять конкретный кадр видео для экспорта")
-    p.add_argument("-o", "--out", type=str, default=None, help="Сохранить результат в .txt, .md или .svg")
+    p.add_argument("--frame", type=int, default=None, help="Выбрать конкретный кадр видео для экспорта")
+    p.add_argument("-o", "--out", type=str, default=None, help="Сохранить в .svg (реалистичный), .md или .txt")
     return p.parse_args()
 
 
@@ -287,11 +338,7 @@ def main() -> None:
     if path.suffix.lower() in VIDEO_EXTS:
         play_video(args, path)
     else:
-        lines = image_to_braille(path, args.width, args.threshold, args.invert, args.dither)
-        if args.out:
-            save_output(lines, Path(args.out))
-        else:
-            print("\n".join(lines))
+        process_image(args, path)
 
 
 if __name__ == "__main__":
