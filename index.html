@@ -1,214 +1,192 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<title>ASCII Hands — Spark Morph</title>
-<style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body {
-    background: #050507;
-    color: #fff;
-    font-family: 'Courier New', monospace;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: 100vh;
-    gap: 16px;
-  }
-  .frame {
-    position: relative;
-    width: 1000px;
-    height: 300px;
-    background: #07070a;
-    border: 1px solid #22222c;
-    box-shadow: 0 0 40px rgba(255, 255, 255, 0.08);
-    overflow: hidden;
-  }
-  .frame::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: repeating-linear-gradient(
-      to bottom,
-      rgba(255, 255, 255, 0.03) 0px,
-      rgba(255, 255, 255, 0.03) 1px,
-      transparent 1px,
-      transparent 3px
-    );
-    pointer-events: none;
-  }
-  canvas { display: block; width: 100%; height: 100%; }
-  button {
-    background: #121218;
-    color: #e6e6f0;
-    border: 1px solid #3c3c4e;
-    padding: 8px 18px;
-    font-family: inherit;
-    font-size: 14px;
-    cursor: pointer;
-    transition: 0.2s;
-  }
-  button:hover {
-    background: #e6e6f0;
-    color: #07070a;
-  }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Creation of Adam — Braille Terminal</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #07080b;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .stage {
+      width: min(96vw, 1280px);
+      aspect-ratio: 958 / 440;
+      position: relative;
+      border-radius: 12px;
+      background: radial-gradient(ellipse at 50% 48%, #131620 0%, #0b0c10 58%, #07080b 100%);
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.06),
+        0 25px 80px rgba(0, 0, 0, 0.85),
+        0 0 90px rgba(170, 200, 255, 0.06);
+      overflow: hidden;
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #glow {
+      filter: blur(4px);
+      opacity: 0.65;
+      pointer-events: none;
+    }
+  </style>
 </head>
 <body>
+  <div class="stage">
+    <canvas id="glow"></canvas>
+    <canvas id="art"></canvas>
+  </div>
 
-<div class="frame">
-  <canvas id="c" width="1000" height="300"></canvas>
-</div>
-<button onclick="restart()">↻ Перезапустить</button>
+  <script>
+    const COLS = 127;
+    const ROWS = 26;
+    const RLE = "A254|A138CBA114|A254|A106BA147|A254|A254|A254|A254|A135BA118|A135EA26BA91|A88BA157BA7|A88BA76CA88|A254|A254|A254|A254|A173B2A79|A88BA84DCA79|A88CBA37DA126|A88B2A37CA52BA73|A254|A180BA73|A116BA137|A116DBA4CA12DA19EA19CA78|A101DCA19B2A10B2A2CA6BCA107|A36BAB7A56EDBA18B2A10B2ABEA6CEA40CA66|A34B2EDE4DEDE2A2BA51B2A34BDA6BCA40BA21BA44|A31BEDE3DE4D2E2DE6DB2A79B2ABA70BA44|A29E14D3CD3CD3CDCECDA47BABABA4BA124BA12|A24BAE12DE4D6E3DE3DECD3CA44BCDCBA4DA13B2CBA24CA95|A20BABAEDE10DE6D2E2CDE2D5CED2E2DEC2BCA40BA7CA12B3A25CDA95|A14B2ECDE8DE10DE5DE2D3E2D2CECDCECDCECEC2DECDB4A50B4A14C2A17CB2A88|A8BE19D2EDE2DEDECE3DE3CD3C3DCDC3DBDCDCDC2BCBCBCBDBDB6A41BA37B3A88|A3B3E3DE3DE4DE6D2E2DEDE2D3ED3E3CE2D7CDCDC3ECEDECD3BDC3DCDBDBDCDBCB2A36B3A16B3A16BC3A3BA84|B3E10DE14DE2CE4DE2D2ECECECE3CEDC2D2CD2C3DCDCDCDCDCDCDCDCDBC4DC2B2A3BA15B2CA11B2A19DEA16BA5BCA84|D3E6D3E6DED3E3DED4E2D4ED3CECDE2CD2ECECD3CDCDCDEDCD3BDC3DCEBECDCDCDCDBCA5BABA11DC2A10CBA19B2DA22BA27DA57|E6DE4DED2E2D2C2DC2BCB4A10B4CE3CD3BC2DCDCDC2BC2B2CBDBCBCBCBDBDCDBCBCBCB4A13BA15BA9B2A121|EDE4D2EDE3D2E2D5BCBA2BAC4DC3A5BCD3ECDCECECEDCBDC3DC3ECDBDBCBDBDCECEBEBEBDBDB2A13CB2A12BCA2B7E2B4A116B|E6DE7DE4D3BCBC2BCBCDC7B2A3DCDECD2ECDCDBDCDBC2DCDBEBDCDC3DBECEBC2DBDCDBCBCA9B3ABA13BC2B2CDC2EC2ED2BD2B2DCA93BCE3DE3DE3DEDEDE2|EC3D5C2D2ECD3C4B8C2BDB3C2B2AB2EDCDEDCED2CDCDBDC3DCECEBECEBDCDBDCDCECECECEBCBCB2A7CBA8B3A4B2C3EAB4A2CDBAB2EDEC2BCA2CDA82BCED2CDCD2EDEDECEDECECEC|E2DE6D4ED4C5EC2DC2DBCBCDCBC2DBCABA2CDCDC4BECEBECEBCBCBCBCB5CB5CBCBDBCBCBCBCBCAB3A15BAB3A12B2A8B6A7BA62E5DEDE5DE3DE5DE3DECDCECD2|EDE3DEDEDE4D4CBC2DC2D2B2DBCBC5BDB4A2CD3CDC3DCDBDBCBDBDBEBEBCBCBDBCBDBEBDBECDBDCDBDBDBCBDB4A7B2A2CB2C2BA3B2A6C2A5B2AC2BD3A7CA45DEDE3D4ED2E4DE4DEDEDEDEDE3D2E2DECECD3CDC3D2|E2DE2DEDE3D2ED4CB2DCD2C3ACACBCD2CBC2B3A3CDBDCDCB2DBCBDC2BCBDBDBDBA2CBABECDBEBDBEBDBCBDBC2DBDBDBCBCB2A8BCACBA5CBA11CB3A4C2DCA9B2A14B2A13E14CDE2DECED4E2DEDEDE3DE5DEDEDE3DEDEDEDECED3E2|DC6D2C2DCDBCBCBCBCBCB2AB2CBCBCB3CB2A6BDCDCECECEBEBEB3DBDCECDBA2B2DB3DBEBDCEDECDBECECDCDBDBCBCBCB2A6B2A18BA2EBA7B2ECA8C2A25CE21DEDED4CEDEDEDEDEDEDE3CEDECEDECDCDCECECECDBDC|E2DE5DED2C3B6CBCABCECEC2BCB6A7BDECDCDBDBDBDCDCDBDCDBDB2A2BCBDB2A3CBCBCB7CBCBCB3CBCB4A6BA16CBCA10B2AB2A23DCE3DE2DCED3E2D4EDE7D3EDEDE3DE3DE5DEDC4D6EDED2CDE2CECD4ED|E3DEDED2EDCBD2B7ACB2C2BCBCB8A8CDCECDBDBEBCBDBDBDCDBEC2B2ADBCABABAB2ECEBEBDBDCEBECEBC2EBEBDB2A6B2A6B2A7CBCA4B2A4D2ABCBA17CD2E5DE7DE5DE2DE2DEDED3EDE7DEDE3DED6C3EC2DED2C3D3CED2CD3CD2|ED3E2DED2CDC4BCBCBC2B2CB2A2BCB3CB2A11BCDCDBDBDBDCDBDBEC2BDBCB2A7B2CABABABA3B2DCDCECDCDBECDB3A5B2A6B2A7BA2C2A2BCA4B2A2BDA3B2E2DE2D3ED3E5DE3DE11DE2DED2E2DEDED3E4DE2DE9CD6EDEDEDC2DCD2C2EDEDED2BD2|DCBC3B5CBCB6AB7A3BAB2A14CBECEBEBDBDBEBDBEDECED2B2A2BDCB4DA11B4DCECECECDBCB2A12B2AB2A6DC2A3BA9DACE43DED3E3DED4CEDED3ECECDBCDEBDBDCDBCBCBCBCBCBCBCBECEC2B|DEDED2CDBCB2CBC2BCBC2B3AB3A4B2A17CBDCDB2CDC2BECECDCEBCBDBA3BA20BABAB2CBCBCBCBA9B3CB4A5BA11DA3BD2CED2EDCD2C3DCDCD2ED5EDC2D2C2D4ED2ED2EDE3DED2E4C2BED3C2EDE3DCDC2DC4BC2EDECEDEDEDEDECD2ED|E3CD3CB2CB4CBCB10A2B2A20BECEC2BCBCBDCECECECEBECDBA8BACA7BA2B2AB4ECDBDCDB2A6B4CDCBC2BABCA12CDBD2E4D2E2CE5DE3DE5DE4CDBADEA2D2E2DE4DE2DE4D2ED2C2EDEDACECEDE2CD2C3BCDC3ECDE2DECD2ED3ECD2|D2ED3C6BCBCB8AB3A26BDCDCDBCBDCD3BEBDCEBDB2A3BCA4CA7B5A5C2DBEBDB2ABA4B5DC4BC2DA11D2EDE5DE4D2EDE2DE2DE12A6DE13D2E5DC2A5C2ED2E3C2DC8D2CD2EDECD3CECECE2|B16ABABA7BABA27BC2BCBDCECDCECECD2EBCB2AB2A2B2A2BABAB2A4B2A2B4ECECDCDB2A4B4CDC2BDC2ABA9BE12DEBE5DE3DAE6BE3DA3BD2E2DE2DCEDEDE3CDCECE3DCA5B2DBC2DC2BCB5CBCBCBCBCBCBDBCBDBDBEB|CB15A7B5A37DC2BDC3D2ECDCDCA3BCA6B5A2CACA5B6CB2A3BA3B7A11C5BC3B6AB3A11C5A2ED2EAE2DE2DECDCBDCDE4DE2DEDCB3A6BCBDCD3CED3ECED3EDECECECED3ECD4|CB2CB9A8B5A41BCED3E3CECECDC2B3CA4BCBCA2BCBDA6BDBDCEBCA4B5CB5A8BDEDEDEDEDC3BCBA3B2A11BDEACADEABE2DE5D2EC2D2EDE5DE2CDB3A7DBDCD2ED3ED3ECD3CDCED4CD3CDCD2|CB8ABAB4A6B4A43B3D3ECDED3BEBCABA4BEB3ABDBDB3A4B2DBEBDB9CBCB2A5B2A2CE2DED3ECD2B3A18B3CAB2ADE2DE9CD2E5DE2DEDC3A7BC2DCED4E2DEDEDBED3CD3C3ED7|B3AB2AB2A4BABA5B3A48B2CEDECED2CEC2BA6DB3ABCBEB4A4BDBEBEB6AB2CB4A2B2ADBA2CDEDEDED2CB2ACBA20B2DED2E13DA2E3DEDE4D2CAB8C4EDECDCECECD2ECDC4BCBDCEC2BDCDB|B3CB2CB2ABA2B3A2B3CA53C2DBCBCBCBC2B2A6BA3B5A9B5A9BA4B2ABA17BA15CB3C5DEC4BCB6A4C2DCBC3B10CB5CBCBC3B7CBC2ECD2ECECDCDCDCD2|B6CAB9CB2A55B2D2ECECD2EC3BA4B2A2BEBDCBA9C2EBDB2A3BA2BDB2A2CDBCA6B4A6B2A12C3E6DE5DE2D2C2ABA6DEDA2CB7C3B2CB3ABCB2C3B2CB4A2BDC3DCED2CD3CDCD2|B3A2B2AB4AB2CBA60BCED2CED3C3BA3B3CAEBDBA9BDBDC2B2AB3A2BDB2A3CB2A7B3A6B2A8C2D2E9DECE4B4CA6BA3B2A2D2CB2CB2C3B3CB2C2B4C2B2CB4CAC3DC3D4CEDCDC2D|BCBAB3A2B7A62B2DED3BDC2ECBA3B2DABCDB2A2BA5B3CBCB2ABABA2B4A3DB2C2A14BA8D3E7DE6B3A20DC2B2CBC4B2C2B4CB2C2BCB2CB4CBCBDC3ECDBDCDBECED|CB2CB2A2B2ABA67C2AB3ABCBDC2A6BAB5ABA10BA5BA9BA18BA8ECDC10B3A6DECD2EDA7CA2B4CBC2B4C2DC2BCDCDB2C3BC3B3DC3DCDCDECBCBC2DCDC|B2AB2CB2A71D3C4BECEDCBA4CDACDC2B2DA10B3A2B3A7BDB2A2B2A12BA8E2DE3D2E2D3BCBA3DACE2DE4CA6EAB7ACB2C5D2BDCA11B2CDC3D2EDCDBC2BDC5|A2B4A47CA25ED2C2ADBE3CDBA3BC2ABC2EABC2A10B2A12C2A4B2A12BA8BEDE2D2ECE2D2C2A2ED3B2E6D2ACE2A7B4DB2C9A18C3DC2DB2CBC6|ABA77DE2DCAB2EDE2A5CECA2ECEABCDA17BA6CEA7BA10CA2BA6B2E7ABA3CDE3DA3E5DECDE2D2A4B8C4DBA27CB4CB3CB|A79D2CDA14B2ABCBDBABCA17B2A4B3A18BA12DCDA7DE2C2BCA4E3D4EDCE5DCDC3D2CD2CA39CB|A79B2EBA14D2B2ECDCAC2A17BA4BC3A3CBA5BCB2A4DBA11ED4A3EDE2DEDBABA3B2D2E3DCE2DE6C3DEC2A43|A81BA16CECB2ED2CEA21C2DBCBA2B2A6EDBA3B2DA11E3DEBABEDE3D2ACA3E3DACE3DE2DE4BECBDCDA45|A76BA22BA2CDB2A20BDCEBCBA12BA5BA13E4DBAE4A3EBA3E5DA2ED3A3E2DC2A50|A102B6A12BCB3CBCA2B2A19BA12D4B3AED3CABA4D2EDEB2CA63|A102B3DBCBCB3CBCBCBDBEBDBDB2A12BDABA6B2A12E2D2BCBAE3D3BA3E4D2BCA64|A104B2ABCDBDB7CBCB4A14BCA22E3CAC2AE3DCEBA3E2ABAB3A64|A57DA51BACB2A26B2A7BA14E2D2BCABE4DEA4ED5CA65|A23BA140C3EB4CBABA6DED2EDBA65|A125BA9BA11B2A15E4D2BCEDBDBA5ED3E2BA65|A96CDA27DBA8BA10BCA16BE3CDADE2CDBA5E3DE2CA65|A96DEA13DCA12DA21BA16BE3CD3E2D2BA5E3D2ECA65|A111CBA51BE2D2CD4C2A7DE4A66|A107DCA2B2A10BA22DCA17E4DEDEDE2A7BE2DA15CA51|A80DA64BD2A19CDA2BEBA28BA51|A254|A133B3A118|A23B2A229|A23B2A40BA33BA154|A99BA154|A99BA26BEBA125|A74BA24CA26BDCA125|A127CBA125|A254|A90BA163|A84BA4BDBA30B2A130|A44BA44B2A31B2A5CA124|A129CA124|A119BA38BA95|A78BA40BA27BA106|A254|A254|A254|A254|A129B2A123|A254|A254|A253B|A254|A254";
 
-<script>
-const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
-const W = canvas.width;
-const H = canvas.height;
-
-const CHARS = ['#', '*', '+', ':', '.', '/', '\\', '=', '0', '1', 'x', '~'];
-let handParticles = [];
-let sparks = [];
-let startTime = performance.now();
-
-function sampleHandPoints() {
-  const off = document.createElement('canvas');
-  off.width = W;
-  off.height = H;
-  const octx = off.getContext('2d');
-  octx.fillStyle = '#fff';
-
-  // Левая рука (тянется вправо к центру)
-  octx.beginPath();
-  octx.moveTo(40, 110);
-  octx.lineTo(270, 128);
-  octx.lineTo(445, 144); // указательный палец
-  octx.lineTo(445, 153);
-  octx.lineTo(310, 148);
-  octx.lineTo(420, 166); // средний
-  octx.lineTo(418, 174);
-  octx.lineTo(295, 162);
-  octx.lineTo(395, 184); // безымянный
-  octx.lineTo(390, 192);
-  octx.lineTo(275, 178);
-  octx.lineTo(355, 198); // мизинец
-  octx.lineTo(350, 206);
-  octx.lineTo(235, 196);
-  octx.lineTo(40, 215);
-  octx.closePath();
-  octx.fill();
-
-  // Правая рука (тянется влево к центру)
-  octx.beginPath();
-  octx.moveTo(960, 115);
-  octx.lineTo(730, 132);
-  octx.lineTo(555, 148); // указательный палец
-  octx.lineTo(555, 157);
-  octx.lineTo(690, 152);
-  octx.lineTo(580, 170); // средний
-  octx.lineTo(582, 178);
-  octx.lineTo(705, 166);
-  octx.lineTo(605, 188); // безымянный
-  octx.lineTo(610, 196);
-  octx.lineTo(725, 182);
-  octx.lineTo(645, 202); // мизинец
-  octx.lineTo(650, 210);
-  octx.lineTo(765, 200);
-  octx.lineTo(960, 220);
-  octx.closePath();
-  octx.fill();
-
-  const data = octx.getImageData(0, 0, W, H).data;
-  const pts = [];
-  for (let y = 95; y < 235; y += 5) {
-    for (let x = 40; x < 960; x += 6) {
-      const idx = (y * W + x) * 4;
-      if (data[idx + 3] > 128) {
-        pts.push({ baseX: x, baseY: y });
+    const dots = [];
+    const rawRows = RLE.split("|");
+    for (let gy = 0; gy < rawRows.length; gy++) {
+      const s = rawRows[gy];
+      let gx = 0;
+      for (let i = 0; i < s.length; ) {
+        const lvl = s.charCodeAt(i++) - 65;
+        let num = "";
+        while (i < s.length && s.charCodeAt(i) >= 48 && s.charCodeAt(i) <= 57) {
+          num += s[i++];
+        }
+        const count = num ? parseInt(num, 10) : 1;
+        if (lvl > 0) {
+          const cellRow = gy >> 2;
+          const dy = gy & 3;
+          for (let k = 0; k < count; k++) {
+            const xIdx = gx + k;
+            const cellCol = xIdx >> 1;
+            const dx = xIdx & 1;
+            const nx = (xIdx / 254 - 0.50) * 2.2;
+            const ny = (gy / 104 - 0.46) * 2.2;
+            const distCenter = Math.hypot(nx, ny);
+            dots.push({
+              c: cellCol,
+              r: cellRow,
+              dx,
+              dy,
+              lvl,
+              phase: (xIdx * 0.37 + gy * 0.71) % (Math.PI * 2),
+              speed: 0.7 + ((xIdx * 17 + gy * 31) % 100) / 70,
+              spark: Math.max(0, 1 - distCenter * 1.35),
+              isolated: lvl <= 2
+            });
+          }
+        }
+        gx += count;
       }
     }
-  }
-  return pts;
-}
 
-function init() {
-  const basePts = sampleHandPoints();
-  handParticles = basePts.map((p, i) => ({
-    baseX: p.baseX,
-    baseY: p.baseY,
-    x: p.baseX + (Math.random() - 0.5) * 180,
-    y: p.baseY + (Math.random() - 0.5) * 120,
-    char: CHARS[i % CHARS.length],
-    phase: Math.random() * Math.PI * 2,
-    isLeft: p.baseX < W / 2
-  }));
+    const canvas = document.getElementById("art");
+    const ctx = canvas.getContext("2d");
+    const glowCanvas = document.getElementById("glow");
+    const glowCtx = glowCanvas.getContext("2d");
 
-  sparks = Array.from({ length: 160 }, () => ({
-    angle: Math.random() * Math.PI * 2,
-    radius: 10 + Math.random() * 85,
-    speed: (0.8 + Math.random() * 2.2) * (Math.random() < 0.5 ? 1 : -1),
-    char: CHARS[Math.floor(Math.random() * CHARS.length)],
-    size: 8 + Math.floor(Math.random() * 5),
-    alpha: 0.35 + Math.random() * 0.65
-  }));
-}
+    const VB_W = 958;
+    const VB_H = 440;
+    const CELL_W = 7.2;
+    const CELL_H = 15.4;
+    const PAD_X = 22.0;
+    const PAD_Y = 20.0;
+    const DOT_W = 2.45;
+    const DOT_H = 2.55;
+    const DX_POS = [0.85, 3.90];
+    const DY_POS = [1.60, 4.65, 7.70, 10.75];
 
-function restart() {
-  startTime = performance.now();
-  init();
-}
+    const COLORS = [
+      null,
+      [123, 132, 148, 0.72],
+      [182, 192, 207, 0.88],
+      [225, 231, 240, 0.96],
+      [255, 255, 255, 1.00]
+    ];
 
-function animate(now) {
-  const t = (now - startTime) / 1000;
-  ctx.fillStyle = 'rgba(7, 7, 10, 0.35)';
-  ctx.fillRect(0, 0, W, H);
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  // Руки собираются и плавно покачиваются
-  const converge = Math.min(1, t / 1.4);
-  const reachOffset = Math.sin(t * 2.2) * 10;
-
-  ctx.font = 'bold 9px "Courier New", monospace';
-  for (let i = 0; i < handParticles.length; i++) {
-    const p = handParticles[i];
-    const shiftX = p.isLeft ? reachOffset : -reachOffset;
-    const targetX = p.baseX + shiftX + Math.sin(t * 4 + p.phase) * 1.2;
-    const targetY = p.baseY + Math.cos(t * 3.5 + p.phase) * 1.2;
-
-    p.x += (targetX - p.x) * (0.06 + converge * 0.08);
-    p.y += (targetY - p.y) * (0.06 + converge * 0.08);
-
-    if (Math.random() < 0.015) {
-      p.char = CHARS[Math.floor(Math.random() * CHARS.length)];
+    for (let i = 0; i < dots.length; i++) {
+      const d = dots[i];
+      d.x = PAD_X + d.c * CELL_W + DX_POS[d.dx];
+      d.y = PAD_Y + d.r * CELL_H + DY_POS[d.dy];
     }
 
-    ctx.fillStyle = 'rgba(235, 238, 255, 0.9)';
-    ctx.fillText(p.char, p.x, p.y);
-  }
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.max(1, Math.round(rect.width * dpr));
+      canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      glowCanvas.width = Math.max(1, Math.round(rect.width * 0.5));
+      glowCanvas.height = Math.max(1, Math.round(rect.height * 0.5));
+    }
+    window.addEventListener("resize", resize);
+    resize();
 
-  // Искры и символы, кружащиеся между пальцами
-  const centerX = W / 2;
-  const centerY = 165;
-  for (const s of sparks) {
-    s.angle += s.speed * 0.025;
-    const pulseR = s.radius + Math.sin(t * 3 + s.angle) * 10;
-    const sx = centerX + Math.cos(s.angle) * pulseR * 1.25;
-    const sy = centerY + Math.sin(s.angle) * pulseR * 0.55;
+    const startTime = performance.now();
 
-    ctx.font = `bold ${s.size}px "Courier New", monospace`;
-    ctx.fillStyle = `rgba(220, 228, 255, ${s.alpha * (0.6 + 0.4 * Math.sin(t * 5 + s.angle))})`;
-    ctx.fillText(s.char, sx, sy);
-  }
+    function draw(now) {
+      const t = (now - startTime) * 0.001;
+      const reveal = Math.min(1, t / 1.4);
 
-  requestAnimationFrame(animate);
-}
+      const gsx = glowCanvas.width / VB_W;
+      const gsy = glowCanvas.height / VB_H;
+      glowCtx.clearRect(0, 0, glowCanvas.width, glowCanvas.height);
+      glowCtx.save();
+      glowCtx.scale(gsx, gsy);
+      glowCtx.fillStyle = "rgba(215, 232, 255, 0.42)";
+      for (let i = 0; i < dots.length; i++) {
+        const d = dots[i];
+        if (d.lvl < 3) continue;
+        if (reveal < 1 && (d.c / COLS) > reveal * 1.12) continue;
+        glowCtx.fillRect(d.x - 0.5, d.y - 0.5, DOT_W + 1.0, DOT_H + 1.0);
+      }
+      glowCtx.restore();
+      glowCanvas.style.opacity = (0.58 + 0.14 * Math.sin(t * 1.4)).toFixed(3);
 
-init();
-requestAnimationFrame(animate);
-</script>
+      const sx = canvas.width / VB_W;
+      const sy = canvas.height / VB_H;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.scale(sx, sy);
+      for (let i = 0; i < dots.length; i++) {
+        const d = dots[i];
+        const colProgress = d.c / COLS;
+        let alphaMul = 1;
+        if (reveal < 1) {
+          alphaMul = Math.max(0, Math.min(1, (reveal * 1.15 - colProgress) * 6));
+          if (alphaMul <= 0) continue;
+        }
+        const base = COLORS[d.lvl];
+        let a = base[3] * alphaMul;
+        if (d.isolated || d.spark > 0.15) {
+          const pulse = 0.5 + 0.5 * Math.sin(t * d.speed + d.phase);
+          const amp = d.spark > 0.15 ? 0.22 * d.spark : 0.28;
+          a *= 1 - amp + amp * pulse;
+        }
+        ctx.fillStyle = `rgba(${base[0]},${base[1]},${base[2]},${a.toFixed(3)})`;
+        ctx.fillRect(d.x, d.y, DOT_W, DOT_H);
+      }
+      ctx.restore();
+
+      requestAnimationFrame(draw);
+    }
+
+    requestAnimationFrame(draw);
+  </script>
 </body>
 </html>
